@@ -28,8 +28,8 @@ main{max-width:1100px;margin:0 auto;padding:16px 14px 40px}
 .chip.on{background:var(--ac);color:var(--on);border-color:var(--ac)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:12px}
 .card{background:var(--cd);border:1px solid var(--br);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:4px}
-.im{font-size:54px;text-align:center;background:var(--bg);border-radius:10px;padding:14px 0}
-.im.big{font-size:90px}
+.im{font-size:54px;height:130px;display:flex;align-items:center;justify-content:center;background:var(--bg);border-radius:10px;overflow:hidden}.im img{width:100%;height:100%;object-fit:cover}
+.im.big{font-size:90px;height:240px}
 .mu{color:var(--mu);font-size:14px}
 .box{background:var(--cd);border:1px solid var(--br);border-radius:14px;padding:16px;margin-bottom:12px}
 .row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
@@ -39,10 +39,12 @@ form{display:grid;gap:10px;max-width:460px}
 .err{color:#dc2626;min-height:20px;font-size:14px}
 .err.ok{color:var(--ac)}
 .det{display:grid;gap:18px}
-@media(min-width:700px){.det{grid-template-columns:1fr 1fr}.im.big{font-size:120px}}
+@media(min-width:700px){.det{grid-template-columns:1fr 1fr}.im.big{font-size:120px;height:320px}}
 .stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 .stat b{font-size:24px;display:block}
 .tag{display:inline-block;background:var(--bg);border-radius:6px;padding:2px 8px;font-size:13px}
+#bn{max-width:1100px;margin:0 auto;padding:0 14px}.box.ok{border-color:var(--ac)}.box.bad{border-color:#dc2626}
+table{width:100%;border-collapse:collapse;font-size:14px}.bar{height:10px;border-radius:5px;background:var(--ac);min-width:2px}.thumb{width:44px;height:44px;border-radius:8px;object-fit:cover;background:var(--bg);display:inline-flex;align-items:center;justify-content:center;font-size:24px;overflow:hidden}.chk{display:flex;gap:8px;align-items:center;min-height:44px}.chk input{min-height:auto;width:20px;height:20px}
 footer{text-align:center;color:var(--mu);font-size:13px;padding:20px 14px}
 </style></head>
 <body>
@@ -52,6 +54,7 @@ footer{text-align:center;color:var(--mu);font-size:13px;padding:20px 14px}
 <a class="btn o s" href="#cart">🛒 <span id="cc">0</span></a>
 <nav id="nav"></nav>
 </header>
+<div id="bn"></div>
 <main id="app">Loading…</main>
 <footer>Ships to the USA, UK and Canada · Development build: payments are not connected yet.</footer>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -59,16 +62,20 @@ footer{text-align:center;color:var(--mu);font-size:13px;padding:20px 14px}
 /* ===== Supabase connection (these two values are safe to publish; Row Level Security protects the data) ===== */
 const SB_URL='https://wcdydwwsnuxewwplsisv.supabase.co';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndjZHlkd3dzbnV4ZXd3cGxzaXN2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY0MDAzNjQsImV4cCI6MjExMTk3NjM2NH0.4secGocRbdPNEln_YELVF9ZkpqEYXWXz9GUJrD7jBSE';
+const H0=location.hash; /* keep email-link info before Supabase clears it */
+const SITE='https://huzaifahmed929hu-cloud.github.io/GlobalCart/'; /* production URL used for email confirmation links */
 const sb=window.supabase.createClient(SB_URL,SB_KEY);
 
 const $=s=>document.querySelector(s),A=$('#app');
 const ld=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
 const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const okImg=u=>/^(https:\/\/|images\/)/.test(u||'');
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* Edit exchange rates here (USD base) */
 const R={USD:1,GBP:.79,CAD:1.37},S={USD:'$',GBP:'£',CAD:'C$'};
 const ST=['Pending payment','Processing','Shipped','Delivered','Cancelled'];
 let P=[],O=[],me=null,prof=null,C=ld('gc_c',[]),cur=ld('gc_cur','USD');
+let CU=[],editId=null,ofil='All',oq='';
 let cat='All',q='',tab='overview',mode='login';
 const fm=(p,c)=>S[c]+(p*R[c]).toFixed(2),f=p=>fm(p,cur);
 const isAdmin=()=>!!prof&&prof.role==='admin';
@@ -80,33 +87,59 @@ const err=(m,ok)=>{const e=$('#err');if(e){e.textContent=m;e.className='err'+(ok
 
 /* ===== data ===== */
 async function loadProducts(){const{data}=await sb.from('products').select('*').order('id');
-P=(data||[]).map(r=>({id:r.id,n:r.name,c:r.category,p:+r.price_usd,e:r.emoji,d:r.description,a:r.active}))}
+P=(data||[]).map(r=>({id:r.id,n:r.name,c:r.category,p:+r.price_usd,e:r.emoji,d:r.description,a:r.active,i:r.image_url,s:r.stock}))}
 async function loadProfile(){prof=null;if(!me)return;const{data}=await sb.from('profiles').select('role,full_name').eq('id',me.id).maybeSingle();prof=data}
+async function loadCustomers(){CU=[];if(!isAdmin())return;const{data}=await sb.from('profiles').select('id,email,full_name,role,created_at').order('created_at',{ascending:false});CU=data||[]}
+const emailOf=id=>{const u=CU.find(x=>x.id===id);return u?((u.full_name?u.full_name+' · ':'')+u.email):'Customer'};
 async function loadOrders(){O=[];if(!me)return;const{data}=await sb.from('orders').select('*, order_items(*)').order('created_at',{ascending:false});O=data||[]}
 
 /* ===== auth ===== */
+const friendly=m=>/not confirmed/i.test(m)?'Please confirm your email first: open the link we emailed you, then sign in.':/invalid login/i.test(m)?'Wrong email or password.':/rate limit/i.test(m)?'Too many emails sent. Please wait a few minutes and try again.':m;
 async function doAuth(e,m){e.preventDefault();const d=new FormData(e.target),em=String(d.get('email')).trim().toLowerCase(),pw=String(d.get('pw'));
 if(pw.length<8)return err('Password must be at least 8 characters.');
 const b=e.target.querySelector('button');b.disabled=true;
-if(m==='login'){const{error}=await sb.auth.signInWithPassword({email:em,password:pw});b.disabled=false;if(error)return err(error.message);
+try{
+if(m==='login'){const{error}=await sb.auth.signInWithPassword({email:em,password:pw});
+if(error){err(friendly(error.message));if(/not confirmed/i.test(error.message))$('#rs').hidden=false;return}
+showNote('');location.hash=C.length?'checkout':'account'}
+else{const{data,error}=await sb.auth.signUp({email:em,password:pw,options:{emailRedirectTo:SITE,data:{full_name:String(d.get('name')||'').trim()}}});
+if(error)return err(friendly(error.message));
+if(data.user&&data.user.identities&&data.user.identities.length===0)return err('That email is already registered. Please sign in.');
+if(!data.session)return err('Account created! We emailed you a confirmation link. Open it, then come back and sign in.',true);
 location.hash=C.length?'checkout':'account'}
-else{const{data,error}=await sb.auth.signUp({email:em,password:pw,options:{data:{full_name:String(d.get('name')||'').trim()}}});b.disabled=false;if(error)return err(error.message);
-if(!data.session)return err('Account created. Check your email and tap the confirmation link, then sign in.',true);
-location.hash=C.length?'checkout':'account'}}
-async function logout(){await sb.auth.signOut();location.hash='home'}
+}catch(x){err('Could not reach the server. Check your internet and try again.')}finally{b.disabled=false}}
+async function resend(){const el=$('#em'),em=el?el.value.trim().toLowerCase():'';if(!em)return err('Enter your email above first.');
+const{error}=await sb.auth.resend({type:'signup',email:em,options:{emailRedirectTo:SITE}});err(error?friendly(error.message):'Confirmation email sent again. Check your inbox and spam folder.',!error)}
+function showNote(t,bad){$('#bn').innerHTML=t?`<div class="box ${bad?'bad':'ok'}" style="margin:10px 0 0" onclick="showNote('')">${esc(t)} <span class="mu">(tap to dismiss)</span></div>`:''}
+async function retry(){await loadProducts();route(1)}
+async function logout(){await sb.auth.signOut();showNote('');location.hash='home'}
 
 /* ===== actions ===== */
 function setCur(c){cur=c;sv('gc_cur',c);route(1)}
-function add(id){const i=C.find(x=>x.id===id);i?i.q++:C.push({id,q:1});sv('gc_c',C);$('#cc').textContent=cnt()}
-function qty(id,d){const i=C.find(x=>x.id===id);i.q+=d;if(i.q<1)C=C.filter(x=>x!==i);sv('gc_c',C);route(1)}
+function add(id){const p=P.find(x=>x.id===id),i=C.find(x=>x.id===id);if(!p||(i?i.q:0)+1>p.s){showNote(p&&p.s>0?'Only '+p.s+' in stock.':'Sorry, that item is out of stock.',1);return false}
+i?i.q++:C.push({id,q:1});sv('gc_c',C);$('#cc').textContent=cnt();return true}
+function qty(id,d){const i=C.find(x=>x.id===id),p=P.find(x=>x.id===id);if(d>0&&p&&i.q+d>p.s){showNote('Only '+p.s+' in stock.',1);return}i.q+=d;if(i.q<1)C=C.filter(x=>x!==i);sv('gc_c',C);route(1)}
 async function place(e){e.preventDefault();const d=Object.fromEntries(new FormData(e.target)),b=e.target.querySelector('button');b.disabled=true;
-const{error}=await sb.rpc('place_order',{p_items:C.map(i=>({id:i.id,qty:i.q})),p_currency:cur,p_name:d.name,p_address:d.addr,p_city:d.city,p_postcode:d.zip,p_country:d.country});
-b.disabled=false;if(error)return err(error.message);
-C=[];sv('gc_c',C);await loadOrders();location.hash='account';route()}
-async function setStatus(id,v){if(!isAdmin())return;const{error}=await sb.from('orders').update({status:v}).eq('id',id);if(error)alert(error.message);await loadOrders()}
-async function addProd(e){e.preventDefault();if(!isAdmin())return;const d=new FormData(e.target);
-const{error}=await sb.from('products').insert({name:String(d.get('n')),category:String(d.get('c')),price_usd:Math.max(0,+d.get('p')),emoji:String(d.get('e')||'📦'),description:String(d.get('d')||'')});
-if(error)return err(error.message);await loadProducts();route(1)}
+const{data:oid,error}=await sb.rpc('place_order',{p_items:C.map(i=>({id:i.id,qty:i.q})),p_currency:cur,p_name:d.name,p_address:d.addr,p_city:d.city,p_postcode:d.zip,p_country:d.country});
+b.disabled=false;if(error){await loadProducts();return err(error.message)}
+C=[];sv('gc_c',C);await loadOrders();location.hash='account';route();showNote('Order GC'+(1000+oid)+' placed. Payment is not connected yet, so it is saved as “Pending payment”.')}
+async function setStatus(id,v){if(!isAdmin())return;const{error}=await sb.from('orders').update({status:v}).eq('id',id);if(error)alert(error.message);await loadOrders();if(error)route(1)}
+async function saveProd(e){e.preventDefault();if(!isAdmin())return;const d=new FormData(e.target),b=e.target.querySelector('[type=submit]');b.disabled=true;
+try{let url=String(d.get('i')||'').trim();if(url&&!okImg(url))return err('Image link must start with https://');
+const f=d.get('f');
+if(f&&f.size){if(!['image/jpeg','image/png','image/webp'].includes(f.type))return err('Please choose a JPG, PNG or WebP image.');
+if(f.size>2097152)return err('Image must be under 2 MB.');
+const ext=f.type==='image/png'?'png':f.type==='image/webp'?'webp':'jpg',path=Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.'+ext;
+const{error:ue}=await sb.storage.from('product-images').upload(path,f,{contentType:f.type});if(ue)return err('Image upload failed: '+ue.message);
+url=sb.storage.from('product-images').getPublicUrl(path).data.publicUrl}
+const row={name:String(d.get('n')).trim(),category:String(d.get('c')).trim(),price_usd:Math.max(0,+d.get('p')),stock:Math.max(0,parseInt(d.get('s'),10)||0),emoji:String(d.get('e')||'📦').trim()||'📦',description:String(d.get('d')||'').trim(),active:d.get('a')==='on',image_url:url||null};
+const{error}=editId?await sb.from('products').update(row).eq('id',editId):await sb.from('products').insert(row);
+if(error)return err(error.message);
+editId=null;await loadProducts();route(1);window.scrollTo(0,0)}
+catch(x){err('Something went wrong. Please try again.')}finally{b.disabled=false}}
+function editProd(id){editId=id;tab='products';route(1);const el=$('#pf');if(el)el.scrollIntoView()}
+function cancelEdit(){editId=null;route(1)}
+function setOq(v){oq=v;$('#ol').innerHTML=ordersHtml()}
 async function togProd(id){const p=P.find(x=>x.id===id);const{error}=await sb.from('products').update({active:!p.a}).eq('id',id);if(error)alert(error.message);await loadProducts();route(1)}
 async function delProd(id){if(!confirm('Delete this product for good?'))return;const{error}=await sb.from('products').delete().eq('id',id);if(error)alert(error.message);await loadProducts();route(1)}
 const cats=()=>['All',...new Set(shop_().map(p=>p.c))];
@@ -114,7 +147,8 @@ function setCat(i){cat=cats()[i]||'All';route(1)}
 function setQ(v){q=v;$('#grid').innerHTML=gridHtml()}
 
 /* ===== views ===== */
-const card=p=>`<div class="card"><a href="#product-${p.id}"><div class="im">${esc(p.e)}</div><b>${esc(p.n)}</b></a><span class="mu">${esc(p.c)}</span><strong>${f(p.p)}</strong><button class="btn s" onclick="add(${p.id})">Add to cart</button></div>`;
+const imgHtml=(p,big)=>`<div class="im ${big?'big':''}">${okImg(p.i)?`<img src="${esc(p.i)}" alt="${esc(p.n)}" loading="lazy" data-e="${esc(p.e)}" onerror="this.replaceWith(document.createTextNode(this.dataset.e))">`:esc(p.e)}</div>`;
+const card=p=>`<div class="card"><a href="#product-${p.id}">${imgHtml(p)}<b>${esc(p.n)}</b></a><span class="mu">${esc(p.c)}</span><strong>${f(p.p)}</strong>${p.s<=0?'<button class="btn s" disabled>Out of stock</button>':`<button class="btn s" onclick="add(${p.id})">Add to cart</button>`}${p.s>0&&p.s<=5?`<span class="mu">Only ${p.s} left</span>`:''}</div>`;
 const gridHtml=()=>{const l=shop_().filter(p=>(cat==='All'||p.c===cat)&&(p.n+p.c+p.d).toLowerCase().includes(q.toLowerCase()));return l.length?l.map(card).join(''):'<p class="mu">No products found.</p>'};
 const chips=()=>`<div class="chips">${cats().map((c,i)=>`<button class="chip ${c===cat?'on':''}" onclick="setCat(${i})">${esc(c)}</button>`).join('')}</div>`;
 function home(){return `<section class="hero"><h1>Everyday finds, shipped to the USA, UK &amp; Canada</h1><p>Quality products at fair prices, in your currency.</p><a class="btn" href="#shop">Shop now</a></section>
@@ -122,36 +156,55 @@ function home(){return `<section class="hero"><h1>Everyday finds, shipped to the
 <div class="trust"><div class="box">🚚 <b>Free shipping</b><br><span class="mu">On orders over $50 equivalent</span></div><div class="box">↩️ <b>Easy returns</b><br><span class="mu">14-day return window</span></div><div class="box">💬 <b>Friendly support</b><br><span class="mu">We reply within 24 hours</span></div></div>`}
 function shop(){return `<h2>Shop</h2><input type="search" placeholder="Search products…" value="${esc(q)}" oninput="setQ(this.value)" style="width:100%;margin-bottom:8px">${chips()}<div class="grid" id="grid">${gridHtml()}</div>`}
 function prod(id){const p=P.find(x=>x.id===id&&(x.a||isAdmin()));if(!p)return '<p>Product not found. <a href="#shop">Back to shop</a></p>';
-return `<a href="#shop" class="mu">← Back to shop</a><div class="det" style="margin-top:10px"><div class="im big">${esc(p.e)}</div><div><span class="tag">${esc(p.c)}</span><h2 style="margin-top:8px">${esc(p.n)}</h2><p>${esc(p.d)}</p><p style="font-size:26px;font-weight:800">${f(p.p)}</p><p class="mu">Ships to USA, UK and Canada. Free shipping over $50 equivalent.</p><button class="btn" onclick="add(${p.id});this.textContent='Added ✓'">Add to cart</button> <a class="btn o" href="#cart">View cart</a></div></div>`}
-function cart(){C=C.filter(i=>P.some(p=>p.id===i.id&&p.a));if(!C.length)return '<h2>Your cart</h2><p class="mu">Your cart is empty.</p><a class="btn" href="#shop">Start shopping</a>';
+return `<a href="#shop" class="mu">← Back to shop</a><div class="det" style="margin-top:10px">${imgHtml(p,1)}<div><span class="tag">${esc(p.c)}</span><h2 style="margin-top:8px">${esc(p.n)}</h2><p>${esc(p.d)}</p><p style="font-size:26px;font-weight:800">${f(p.p)}</p><p class="mu">Ships to USA, UK and Canada. Free shipping over $50 equivalent.</p>${p.s<=0?'<button class="btn" disabled>Out of stock</button>':`<button class="btn" onclick="if(add(${p.id}))this.textContent='Added ✓'">Add to cart</button>`} <a class="btn o" href="#cart">View cart</a></div></div>`}
+function cart(){if(P.length)C=C.filter(i=>P.some(p=>p.id===i.id&&p.a));if(!C.length)return '<h2>Your cart</h2><p class="mu">Your cart is empty.</p><a class="btn" href="#shop">Start shopping</a>';
 const s=sub();return `<h2>Your cart</h2>${C.map(i=>{const p=P.find(x=>x.id===i.id);return `<div class="box row"><div>${esc(p.e)} <b>${esc(p.n)}</b><br><span class="mu">${f(p.p)} each</span></div><div class="row"><button class="btn o s" onclick="qty(${i.id},-1)">−</button><b>${i.q}</b><button class="btn o s" onclick="qty(${i.id},1)">+</button><strong>${f(p.p*i.q)}</strong></div></div>`}).join('')}
 <div class="box"><div class="row"><span>Subtotal</span><b>${f(s)}</b></div><div class="row"><span>Shipping</span><b>${shipCost(s)?f(shipCost(s)):'Free'}</b></div><div class="row"><span>Total</span><b>${f(s+shipCost(s))}</b></div><br><a class="btn" href="#checkout">Checkout</a></div>`}
 function checkout(){if(!cart().includes('Subtotal'))return cart();if(!me)return `<h2>Checkout</h2><p>Please sign in or create an account to place your order.</p><a class="btn" href="#login">Sign in</a>`;
 const s=sub();return `<h2>Shipping details</h2><form onsubmit="place(event)"><input name="name" placeholder="Full name" required maxlength="120"><input name="addr" placeholder="Street address" required maxlength="200"><input name="city" placeholder="City" required maxlength="100"><input name="zip" placeholder="ZIP / postcode" required maxlength="20"><select name="country"><option>United States</option><option>United Kingdom</option><option>Canada</option></select><div class="box">Order total: <b>${f(s+shipCost(s))}</b><br><span class="mu">Payment is not connected yet. Your order is saved as “Pending payment”. Final prices are confirmed by our server.</span></div><div class="err" id="err"></div><button class="btn">Place order</button></form>`}
 function authv(){const reg=mode==='reg',m=reg?'reg':'login';
-return `<h2>${reg?'Create account':'Sign in'}</h2><form onsubmit="doAuth(event,'${m}')">${reg?'<input name="name" placeholder="Your name" required autocomplete="name">':''}<input name="email" type="email" placeholder="Email" required autocomplete="email"><input name="pw" type="password" placeholder="Password (8+ characters)" required autocomplete="${reg?'new-password':'current-password'}"><div class="err" id="err"></div><button class="btn">${reg?'Create account':'Sign in'}</button></form><p><a href="#login" onclick="mode='${reg?'login':'reg'}';route()" class="mu">${reg?'Have an account? Sign in':'New here? Create an account'}</a></p>`}
-const ordHtml=(o,adm)=>`<div class="box"><div class="row"><b>GC${1000+o.id}</b><span class="tag">${esc(String(o.created_at).slice(0,10))}</span></div>${(o.order_items||[]).map(i=>`<div class="mu">${i.quantity} × ${esc(i.product_name)}</div>`).join('')}<div class="row" style="margin-top:6px"><b>${fm(o.total_usd,o.currency)}</b>${adm?`<select onchange="setStatus(${o.id},this.value)">${ST.map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select>`:`<span class="tag">${esc(o.status)}</span>`}</div>${adm?`<div class="mu" style="margin-top:6px">${esc(o.ship_name)}, ${esc(o.ship_address)}, ${esc(o.ship_city)} ${esc(o.ship_postcode)}, ${esc(o.ship_country)}</div>`:''}</div>`;
+return `<h2>${reg?'Create account':'Sign in'}</h2><form onsubmit="doAuth(event,'${m}')">${reg?'<input name="name" placeholder="Your name" required autocomplete="name">':''}<input id="em" name="email" type="email" placeholder="Email" required autocomplete="email"><input name="pw" type="password" placeholder="Password (8+ characters)" required autocomplete="${reg?'new-password':'current-password'}"><div class="err" id="err"></div><button class="btn">${reg?'Create account':'Sign in'}</button></form><p id="rs" hidden><a href="#login" onclick="resend();return false" class="mu">Resend confirmation email</a></p><p><a href="#login" onclick="mode='${reg?'login':'reg'}';route()" class="mu">${reg?'Have an account? Sign in':'New here? Create an account'}</a></p>`}
+const ordHtml=(o,adm)=>`<div class="box"><div class="row"><b>GC${1000+o.id}</b><span class="tag">${esc(String(o.created_at).slice(0,10))}</span></div>${adm?`<div class="mu">${esc(emailOf(o.user_id))}</div>`:''}${(o.order_items||[]).map(i=>`<div class="mu">${i.quantity} × ${esc(i.product_name)}</div>`).join('')}<div class="row" style="margin-top:6px"><b>${fm(o.total_usd,o.currency)}</b>${adm?`<select onchange="setStatus(${o.id},this.value)">${ST.map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select>`:`<span class="tag">${esc(o.status)}</span>`}</div>${adm?`<div class="mu" style="margin-top:6px">${esc(o.ship_name)}, ${esc(o.ship_address)}, ${esc(o.ship_city)} ${esc(o.ship_postcode)}, ${esc(o.ship_country)}</div>`:''}</div>`;
 function account(){if(!me)return authv();const l=O.filter(o=>o.user_id===me.id);
 return `<div class="row"><h2>Hello, ${esc((prof&&prof.full_name)||me.email)}</h2><button class="btn o s" onclick="logout()">Sign out</button></div><h2>My orders</h2>${l.length?l.map(o=>ordHtml(o,false)).join(''):'<p class="mu">No orders yet.</p>'}`}
+const ordersHtml=()=>{const k=oq.toLowerCase();const l=O.filter(o=>(ofil==='All'||o.status===ofil)&&(!k||('gc'+(1000+o.id)+' '+emailOf(o.user_id)+' '+o.ship_name).toLowerCase().includes(k)));return l.length?l.map(o=>ordHtml(o,true)).join(''):'<p class="mu">No matching orders.</p>'};
 function admin(){if(!isAdmin())return `<h2>Admin</h2><p>Admin access only.</p><a class="btn" href="#login">Sign in</a>`;
-const live=O.filter(o=>o.status!=='Cancelled'),rev=live.reduce((s,o)=>s+(+o.total_usd),0);
-const T=['overview','orders','products'].map(t=>`<button class="chip ${t===tab?'on':''}" onclick="tab='${t}';route(1)">${t[0].toUpperCase()+t.slice(1)}</button>`).join('');
+const live=O.filter(o=>o.status!=='Cancelled'),rev=live.reduce((s,o)=>s+(+o.total_usd),0),day=o=>String(o.created_at).slice(0,10);
+const T=['overview','orders','products','customers'].map(t=>`<button class="chip ${t===tab?'on':''}" onclick="tab='${t}';editId=null;route(1)">${t[0].toUpperCase()+t.slice(1)}</button>`).join('');
 let b='';
-if(tab==='overview')b=`<div class="stat"><div class="box"><b>${O.length}</b>Orders</div><div class="box"><b>$${rev.toFixed(2)}</b>Revenue (USD)</div><div class="box"><b>${P.length}</b>Products</div><div class="box"><b>${new Set(O.map(o=>o.user_id)).size}</b>Customers</div></div><div class="box"><b>Pending payment:</b> ${O.filter(o=>o.status==='Pending payment').length} · <b>Processing:</b> ${O.filter(o=>o.status==='Processing').length}</div>`;
-else if(tab==='orders')b=O.length?O.map(o=>ordHtml(o,true)).join(''):'<p class="mu">No orders yet.</p>';
-else b=`<form onsubmit="addProd(event)" class="box"><b>Add product</b><input name="n" placeholder="Name" required><input name="c" placeholder="Category" required><input name="p" type="number" step="0.01" min="0" placeholder="Price in USD" required><input name="e" placeholder="Emoji icon (e.g. 🎁)"><input name="d" placeholder="Description"><div class="err" id="err"></div><button class="btn">Add</button></form>${P.map(p=>`<div class="box row"><span>${esc(p.e)} ${esc(p.n)} · ${f(p.p)} ${p.a?'':'<span class="tag">hidden</span>'}</span><span><button class="btn o s" onclick="togProd(${p.id})">${p.a?'Hide':'Show'}</button> <button class="btn o s" onclick="delProd(${p.id})">Delete</button></span></div>`).join('')}`;
+if(tab==='overview'){
+const days=[...Array(7)].map((_,i)=>{const d=new Date(Date.now()-(6-i)*864e5).toISOString().slice(0,10);return{d,v:live.filter(o=>day(o)===d).reduce((s,o)=>s+(+o.total_usd),0)}}),mx=Math.max(1,...days.map(x=>x.v));
+const tp={};live.forEach(o=>(o.order_items||[]).forEach(i=>tp[i.product_name]=(tp[i.product_name]||0)+i.quantity));const top=Object.entries(tp).sort((a,b)=>b[1]-a[1]).slice(0,5);
+const low=P.filter(p=>p.s<=5);
+b=`<div class="stat"><div class="box"><b>${O.length}</b>Orders</div><div class="box"><b>$${rev.toFixed(2)}</b>Sales (USD)</div><div class="box"><b>$${live.length?(rev/live.length).toFixed(2):'0.00'}</b>Avg order</div><div class="box"><b>${CU.filter(u=>u.role!=='admin').length}</b>Customers</div><div class="box"><b>${P.length}</b>Products</div><div class="box"><b>${low.length}</b>Low / out of stock</div></div>
+<div class="box"><b>Orders by status</b>${ST.map(s=>`<div class="row"><span>${s}</span><b>${O.filter(o=>o.status===s).length}</b></div>`).join('')}</div>
+<div class="box"><b>Sales, last 7 days (USD)</b>${days.map(x=>`<div class="row" style="flex-wrap:nowrap"><span class="mu" style="width:80px">${x.d.slice(5)}</span><div style="flex:1"><div class="bar" style="width:${Math.round(x.v/mx*100)}%"></div></div><b style="width:70px;text-align:right">$${x.v.toFixed(0)}</b></div>`).join('')}</div>
+<div class="box"><b>Top products</b>${top.length?top.map(t=>`<div class="row"><span>${esc(t[0])}</span><b>${t[1]} sold</b></div>`).join(''):'<p class="mu">No sales yet.</p>'}</div>
+${low.length?`<div class="box"><b>Needs restocking</b>${low.map(p=>`<div class="row"><span>${esc(p.n)}</span><b>${p.s} left</b></div>`).join('')}</div>`:''}`}
+else if(tab==='orders'){
+b=`<input type="search" placeholder="Search order no., email or name…" value="${esc(oq)}" oninput="setOq(this.value)" style="width:100%;margin-bottom:8px"><div class="chips">${['All',...ST].map(s=>`<button class="chip ${s===ofil?'on':''}" onclick="ofil='${s}';route(1)">${s}</button>`).join('')}</div><div id="ol">${ordersHtml()}</div>`}
+else if(tab==='customers'){
+b=CU.length?CU.map(u=>{const mine=O.filter(o=>o.user_id===u.id&&o.status!=='Cancelled');return `<div class="box"><div class="row"><b>${esc(u.full_name||'(no name)')}</b>${u.role==='admin'?'<span class="tag">admin</span>':''}</div><div class="mu">${esc(u.email)}</div><div class="mu">Joined ${esc(String(u.created_at).slice(0,10))} · ${mine.length} orders · $${mine.reduce((s,o)=>s+(+o.total_usd),0).toFixed(2)} spent</div></div>`}).join(''):'<p class="mu">No customers yet.</p>'}
+else{
+const ep=editId?P.find(x=>x.id===editId):null,v=ep||{n:'',c:'',p:'',s:'',e:'',d:'',i:'',a:true};
+b=`<form id="pf" onsubmit="saveProd(event)" class="box"><b>${ep?'Edit product':'Add product'}</b><input name="n" placeholder="Name" required maxlength="120" value="${esc(v.n)}"><input name="c" placeholder="Category" required maxlength="60" value="${esc(v.c)}"><input name="p" type="number" step="0.01" min="0" placeholder="Price in USD" required value="${esc(v.p)}"><input name="s" type="number" step="1" min="0" placeholder="Stock quantity" required value="${esc(v.s)}"><input name="e" placeholder="Emoji icon (shown if there is no photo)" maxlength="8" value="${esc(v.e)}"><input name="d" placeholder="Description" maxlength="500" value="${esc(v.d)}"><label class="mu">Photo (JPG, PNG or WebP, max 2 MB)</label><input name="f" type="file" accept="image/jpeg,image/png,image/webp"><input name="i" placeholder="…or image link (https://…)" value="${esc(v.i||'')}"><label class="chk"><input type="checkbox" name="a" ${v.a?'checked':''}> Visible in shop</label><div class="err" id="err"></div><div class="row"><button class="btn" type="submit">${ep?'Save changes':'Add product'}</button>${ep?'<button type="button" class="btn o" onclick="cancelEdit()">Cancel</button>':''}</div></form>
+${P.map(p=>`<div class="box row"><span class="row" style="justify-content:flex-start;flex-wrap:nowrap"><span class="thumb">${okImg(p.i)?`<img src="${esc(p.i)}" alt="" style="width:100%;height:100%;object-fit:cover">`:esc(p.e)}</span><span><b>${esc(p.n)}</b><br><span class="mu">${esc(p.c)} · $${p.p.toFixed(2)} · stock ${p.s} ${p.a?'':'<span class="tag">hidden</span>'}</span></span></span><span><button class="btn o s" onclick="editProd(${p.id})">Edit</button> <button class="btn o s" onclick="togProd(${p.id})">${p.a?'Hide':'Show'}</button> <button class="btn o s" onclick="delProd(${p.id})">Delete</button></span></div>`).join('')}`}
 return `<div class="row"><h2>Admin dashboard</h2><button class="btn o s" onclick="logout()">Sign out</button></div><div class="chips">${T}</div>${b}`}
 
 function route(keep){const h=location.hash.slice(1)||'home',[a,b]=h.split('-');
 const V={home,shop,cart,checkout,login:authv,account,admin};
-A.innerHTML=a==='product'?prod(+b):(V[a]||home)();
+const needP=!['login','account','admin'].includes(a);
+A.innerHTML=(needP&&!P.length)?'<div class="box"><b>We couldn’t load products right now.</b><p class="mu">Check your connection and try again.</p><button class="btn" onclick="retry()">Try again</button></div>':(a==='product'?prod(+b):(V[a]||home)());
 $('#cur').value=cur;$('#cc').textContent=cnt();
 $('#nav').innerHTML=`<a href="#home">Home</a><a href="#shop">Shop</a>${me?'<a href="#account">My orders</a>':'<a href="#login">Sign in</a>'}${isAdmin()?'<a href="#admin">Admin</a>':''}`;
 if(!keep)window.scrollTo(0,0)}
 window.addEventListener('hashchange',()=>route());
 (async()=>{try{const{data}=await sb.auth.getSession();me=data.session?data.session.user:null;
-await Promise.all([loadProducts(),loadProfile(),loadOrders()])}catch(e){}
+await Promise.all([loadProducts(),loadProfile(),loadOrders()]);await loadCustomers()}catch(e){}
+const hp=new URLSearchParams(H0.replace(/^#\/?/,''));
+if(hp.get('error_description')){showNote(hp.get('error_description')+'. Please sign in, or request a new confirmation email.',true);history.replaceState(null,'',location.pathname);location.hash='login'}
+else if(hp.get('access_token')&&me){showNote('Email confirmed. You are signed in. Welcome to GlobalCart!');history.replaceState(null,'',location.pathname);location.hash='account'}
 route();
 sb.auth.onAuthStateChange((ev,s)=>{if(ev==='INITIAL_SESSION')return;me=s?s.user:null;
-setTimeout(async()=>{await Promise.all([loadProfile(),loadOrders()]);route(1)},0)})})();
+setTimeout(async()=>{await Promise.all([loadProfile(),loadOrders()]);await loadCustomers();route(1)},0)})})();
 </script></body></html>
