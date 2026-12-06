@@ -45,6 +45,7 @@ form{display:grid;gap:10px;max-width:460px}
 .tag{display:inline-block;background:var(--bg);border-radius:6px;padding:2px 8px;font-size:13px}
 #bn{max-width:1100px;margin:0 auto;padding:0 14px}.box.ok{border-color:var(--ac)}.box.bad{border-color:#dc2626}
 table{width:100%;border-collapse:collapse;font-size:14px}.bar{height:10px;border-radius:5px;background:var(--ac);min-width:2px}.thumb{width:44px;height:44px;border-radius:8px;object-fit:cover;background:var(--bg);display:inline-flex;align-items:center;justify-content:center;font-size:24px;overflow:hidden}.chk{display:flex;gap:8px;align-items:center;min-height:44px}.chk input{min-height:auto;width:20px;height:20px}
+.pk{display:grid;gap:10px}.pk[hidden]{display:none}
 footer{text-align:center;color:var(--mu);font-size:13px;padding:20px 14px}
 </style></head>
 <body>
@@ -56,7 +57,7 @@ footer{text-align:center;color:var(--mu);font-size:13px;padding:20px 14px}
 </header>
 <div id="bn"></div>
 <main id="app">Loading…</main>
-<footer>Ships to the USA, UK and Canada · Development build: payments are not connected yet.</footer>
+<footer>Ships to the USA, UK, Canada and Pakistan · Development build: payments are not connected yet.</footer>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 /* ===== Supabase connection (these two values are safe to publish; Row Level Security protects the data) ===== */
@@ -120,7 +121,7 @@ function add(id){const p=P.find(x=>x.id===id),i=C.find(x=>x.id===id);if(!p||(i?i
 i?i.q++:C.push({id,q:1});sv('gc_c',C);$('#cc').textContent=cnt();return true}
 function qty(id,d){const i=C.find(x=>x.id===id),p=P.find(x=>x.id===id);if(d>0&&p&&i.q+d>p.s){showNote('Only '+p.s+' in stock.',1);return}i.q+=d;if(i.q<1)C=C.filter(x=>x!==i);sv('gc_c',C);route(1)}
 async function place(e){e.preventDefault();const d=Object.fromEntries(new FormData(e.target)),b=e.target.querySelector('button');b.disabled=true;
-const{data:oid,error}=await sb.rpc('place_order',{p_items:C.map(i=>({id:i.id,qty:i.q})),p_currency:cur,p_name:d.name,p_address:d.addr,p_city:d.city,p_postcode:d.zip,p_country:d.country});
+const{data:oid,error}=await sb.rpc('place_order',{p_items:C.map(i=>({id:i.id,qty:i.q})),p_currency:cur,p_name:d.name,p_address:d.addr,p_city:d.city,p_postcode:d.zip||'',p_country:d.country,p_province:d.country==='Pakistan'?d.prov:null,p_district:d.country==='Pakistan'?d.dist:null,p_area:d.country==='Pakistan'?(d.area||null):null});
 b.disabled=false;if(error){await loadProducts();return err(error.message)}
 C=[];sv('gc_c',C);await loadOrders();location.hash='account';route();showNote('Order GC'+(1000+oid)+' placed. Payment is not connected yet, so it is saved as “Pending payment”.')}
 async function setStatus(id,v){if(!isAdmin())return;const{error}=await sb.from('orders').update({status:v}).eq('id',id);if(error)alert(error.message);await loadOrders();if(error)route(1)}
@@ -146,25 +147,208 @@ const cats=()=>['All',...new Set(shop_().map(p=>p.c))];
 function setCat(i){cat=cats()[i]||'All';route(1)}
 function setQ(v){q=v;$('#grid').innerHTML=gridHtml()}
 
+/* ===== Pakistan locations: Province > District > City > Area. Edit the list below to add places. =====
+   #Province   @District|city,city   ~City|area,area   {1-7} expands to 1..7 */
+const PK_RAW=`#Khyber Pakhtunkhwa
+@Peshawar|Peshawar,Mattani,Badhaber,Chamkani,Pishtakhara
+~Peshawar|Hayatabad Phase {1-7},Saddar,University Town,University Road,Tehkal Bala,Tehkal Payan,Gulbahar,Faqirabad,Hashtnagri,Karkhano Market,Board Bazaar,Dalazak Road,Warsak Road,Ring Road,Regi Model Town,DHA Peshawar,Pishtakhara,Badhaber,Mattani,Chamkani,Palosi,Wazir Bagh,Gulberg,Kohat Road,GT Road,Charsadda Road,Nasir Bagh Road,Canal Road,Sheikh Yaseen Town
+@Mardan|Mardan,Takht Bhai,Katlang,Rustam,Par Hoti,Toru,Baghdada,Lund Khwar,Gujar Garhi,Sheikh Maltoon Town
+~Mardan|Sheikh Maltoon Town,Baghdada,Par Hoti,Toru,Rustam,Katlang,Takht Bhai,Lund Khwar,Gujar Garhi
+@Swabi|Swabi,Topi,Lahor,Razzar
+@Nowshera|Nowshera,Pabbi,Jehangira,Akora Khattak,Risalpur
+@Charsadda|Charsadda,Shabqadar,Tangi,Prang
+@Swat|Mingora,Saidu Sharif,Kabal,Barikot,Khwazakhela,Matta,Bahrain,Kalam,Malam Jabba,Madyan,Charbagh
+~Mingora|Rahimabad,Qambar,Amankot,Kanju
+@Abbottabad|Abbottabad,Havelian
+~Abbottabad|Jinnahabad,Mandian,Supply,Nawanshehr,Kehal,Malikpura,Kakul Road,Salhad,Shimla Hill,Mirpur,Thandiani Road
+@Mansehra|Mansehra,Balakot,Oghi
+@Battagram|Battagram
+@Haripur|Haripur,Khanpur,Ghazi,Hattar
+@Buner|Daggar,Pir Baba
+@Chitral Upper|Chitral
+@Chitral Lower|Drosh
+@Dir Lower|Timergara,Chakdara
+@Dir Upper|Dir,Wari
+@Malakand|Batkhela,Dargai
+@Kohat|Kohat
+@Hangu|Hangu,Thall
+@Karak|Karak
+@Bannu|Bannu,Domel
+@Lakki Marwat|Lakki Marwat,Serai Naurang
+@Dera Ismail Khan|Dera Ismail Khan,Paharpur,Kulachi
+@Tank|Tank
+@North Waziristan|Miranshah,Mir Ali,Razmak
+@South Waziristan|Wana
+@Bajaur|Khar
+@Mohmand|Ghalanai
+@Kurram|Parachinar,Sadda
+@Orakzai|Kalaya
+@Khyber|Jamrud,Landi Kotal,Bara,Ali Masjid
+#Punjab
+@Lahore|Lahore
+~Lahore|DHA Phase {1-9},Bahria Town,Gulberg,Johar Town,Model Town,Faisal Town,Garden Town,Township,Wapda Town,Iqbal Town,Sabzazar,Shadman,Muslim Town,Samanabad,Cantt,Askari,Cavalry Ground,Gulshan-e-Ravi,Valencia Town,Lake City,Raiwind Road,Thokar Niaz Baig,Chungi Amar Sidhu,Harbanspura,Baghbanpura,Shahdara,Mughalpura,Ichhra,Anarkali,Mozang,Garhi Shahu
+@Rawalpindi|Rawalpindi,Taxila,Wah Cantt,Gujar Khan,Kahuta,Kallar Syedan
+~Rawalpindi|Bahria Town Phase {1-8},DHA,Saddar,Satellite Town,Commercial Market,Chaklala,PWD,Scheme 3,Westridge,Adyala Road,Dhok Hassu,Dhok Kala Khan,Raja Bazaar,Committee Chowk,Khanna,Gulzar-e-Quaid,Morgah,Askari
+@Faisalabad|Faisalabad,Jaranwala,Tandlianwala,Samundri
+~Faisalabad|D Ground,Madina Town,Peoples Colony,Gulberg,Jinnah Colony,Samanabad,Susan Road,Canal Road,Millat Town,Eden Valley,Kohinoor City,Ghulam Muhammadabad,Jaranwala Road
+@Multan|Multan,Shujabad
+~Multan|Cantt,Gulgasht Colony,Shah Rukn-e-Alam,Mumtazabad,New Multan,Bosan Road,Wapda Town,Model Town,Chungi No. 9,Vehari Road
+@Gujranwala|Gujranwala,Kamoke
+@Wazirabad|Wazirabad
+@Sialkot|Sialkot,Daska,Pasrur,Sambrial
+@Gujrat|Gujrat,Kharian,Lalamusa,Sarai Alamgir
+@Jhelum|Jhelum,Dina,Sohawa,Pind Dadan Khan
+@Chakwal|Chakwal,Choa Saidan Shah
+@Talagang|Talagang
+@Attock|Attock,Hasan Abdal,Hazro,Fateh Jang,Jand
+@Murree|Murree
+@Mianwali|Mianwali,Isa Khel
+@Sargodha|Sargodha,Bhalwal,Sillanwali,Kot Momin
+@Khushab|Khushab,Jauharabad,Noorpur Thal,Quaidabad
+@Bhakkar|Bhakkar,Darya Khan
+@Layyah|Layyah,Karor Lal Esan,Chaubara
+@Dera Ghazi Khan|Dera Ghazi Khan
+@Taunsa|Taunsa
+@Rajanpur|Rajanpur,Jampur
+@Bahawalpur|Bahawalpur,Hasilpur,Ahmadpur East,Yazman
+@Bahawalnagar|Bahawalnagar,Chishtian,Haroonabad,Fort Abbas
+@Rahim Yar Khan|Rahim Yar Khan,Khanpur,Sadiqabad,Liaquatpur
+@Muzaffargarh|Muzaffargarh,Alipur,Jatoi
+@Kot Addu|Kot Addu
+@Khanewal|Khanewal,Kabirwala,Mian Channu,Jahanian
+@Vehari|Vehari,Burewala,Mailsi
+@Lodhran|Lodhran,Dunyapur,Kehror Pakka
+@Pakpattan|Pakpattan,Arifwala
+@Sahiwal|Sahiwal,Chichawatni
+@Okara|Okara,Depalpur,Renala Khurd
+@Kasur|Kasur,Chunian,Pattoki,Khudian
+@Sheikhupura|Sheikhupura,Muridke,Ferozewala,Sharaqpur
+@Nankana Sahib|Nankana Sahib,Sangla Hill,Shahkot
+@Hafizabad|Hafizabad,Pindi Bhattian
+@Mandi Bahauddin|Mandi Bahauddin,Phalia,Malakwal
+@Narowal|Narowal,Shakargarh,Zafarwal
+@Toba Tek Singh|Toba Tek Singh,Gojra,Kamalia,Pir Mahal
+@Jhang|Jhang,Shorkot,Ahmedpur Sial
+@Chiniot|Chiniot,Lalian,Bhowana
+#Sindh
+@Karachi|Karachi
+~Karachi|Clifton,DHA Phase {1-8},Gulshan-e-Iqbal,Gulistan-e-Jauhar,North Nazimabad,Federal B Area,Saddar,Malir,Korangi,Landhi,PECHS,Bahadurabad,Shah Faisal Colony,Scheme 33,Nazimabad,Liaquatabad,Lyari,Garden,Kharadar,Meethadar,Kemari,Surjani Town,New Karachi,Orangi Town,Baldia Town,Gulberg Town,Model Colony,Bin Qasim,Steel Town,Bahria Town Karachi
+@Hyderabad|Hyderabad
+~Hyderabad|Latifabad Unit {1-12},Qasimabad,Hirabad,Saddar,Auto Bhan Road,Citizen Colony,Gulistan-e-Sajjad,Paretabad
+@Sukkur|Sukkur,Rohri,Pano Aqil
+@Larkana|Larkana,Ratodero,Dokri
+@Shaheed Benazirabad|Nawabshah
+@Mirpur Khas|Mirpur Khas
+@Khairpur|Khairpur,Gambat,Thari Mirwah,Ranipur
+@Shikarpur|Shikarpur
+@Jacobabad|Jacobabad
+@Kashmore|Kashmore,Kandhkot
+@Ghotki|Ghotki,Daharki,Mirpur Mathelo,Ubauro
+@Dadu|Dadu,Mehar
+@Thatta|Thatta
+@Badin|Badin,Matli,Talhar,Golarchi
+@Umerkot|Umerkot
+@Sanghar|Sanghar,Tando Adam
+@Tando Allahyar|Tando Allahyar
+@Tando Muhammad Khan|Tando Muhammad Khan
+@Matiari|Matiari
+@Jamshoro|Jamshoro,Kotri,Sehwan
+@Naushahro Feroze|Naushahro Feroze,Moro
+@Shahdadkot|Shahdadkot,Kambar
+@Sujawal|Sujawal,Jati,Keti Bandar
+#Balochistan
+@Quetta|Quetta
+~Quetta|Jinnah Town,Satellite Town,Model Town,Brewery Road,Sariab Road,Samungli Road,Airport Road,Zarghoon Road,Cantt,Kasi Road,Joint Road,Nawa Killi,Pashtoonabad,Hazara Town,Spinny Road
+@Gwadar|Gwadar
+@Kech|Turbat
+@Khuzdar|Khuzdar
+@Killa Abdullah|Chaman
+@Sibi|Sibi
+@Zhob|Zhob
+@Loralai|Loralai
+@Pishin|Pishin
+@Mastung|Mastung
+@Kalat|Kalat
+@Nushki|Nushki
+@Chagai|Dalbandin
+@Nasirabad|Dera Murad Jamali
+@Usta Muhammad|Usta Muhammad
+@Hub|Hub
+@Lasbela|Lasbela
+@Panjgur|Panjgur
+@Kharan|Kharan
+@Awaran|Awaran
+@Barkhan|Barkhan
+@Duki|Duki
+@Ziarat|Ziarat
+@Harnai|Harnai
+@Jaffarabad|Jaffarabad
+@Jhal Magsi|Jhal Magsi
+@Killa Saifullah|Killa Saifullah
+@Musakhel|Musakhel
+@Sherani|Sherani
+@Washuk|Washuk
+@Sohbatpur|Sohbatpur
+#Islamabad Capital Territory
+@Islamabad|Islamabad
+~Islamabad|F-{5-15},G-{5-16},I-{8-12},I-{14-16},E-7,E-11,B-17,Blue Area,Diplomatic Enclave,Bahria Enclave,DHA,Gulberg Greens,Park View City
+#Azad Jammu and Kashmir
+@Muzaffarabad|Muzaffarabad
+@Mirpur|Mirpur,Dadyal,Chakswari,Islamgarh
+@Kotli|Kotli,Sehnsa,Nakyal
+@Poonch|Rawalakot,Hajira
+@Sudhnoti|Palandri
+@Bagh|Bagh,Dhirkot
+@Bhimber|Bhimber
+@Haveli|Haveli
+@Neelum|Athmuqam,Kel,Sharda
+#Gilgit-Baltistan
+@Gilgit|Gilgit
+@Skardu|Skardu
+@Hunza|Karimabad,Aliabad
+@Nagar|Nagar
+@Ghizer|Gahkuch,Gupis,Yasin
+@Ghanche|Khaplu
+@Astore|Eidgah
+@Diamer|Chilas,Darel,Tangir
+@Shigar|Shigar
+@Kharmang|Kharmang`;
+const PKD={};(()=>{let pr,di;
+const exp=t=>{const m=t.match(/^(.*)\{(\d+)-(\d+)\}(.*)$/);if(!m)return[t];const r=[];for(let i=+m[2];i<=+m[3];i++)r.push(m[1]+i+m[4]);return r};
+const lst=x=>x.split(',').map(y=>y.trim()).filter(Boolean).flatMap(exp);
+PK_RAW.split('\n').forEach(l=>{l=l.trim();if(!l)return;const c=l[0],r=l.slice(1);
+if(c==='#'){pr=r;PKD[pr]={}}
+else if(c==='@'){const[a,b]=r.split('|');di=a;PKD[pr][di]={};lst(b||'').forEach(x=>PKD[pr][di][x]=[])}
+else if(c==='~'){const[a,b]=r.split('|');PKD[pr][di][a]=lst(b||'')}})})();
+const fk=(o,k)=>Object.keys(o||{}).find(x=>x.toLowerCase()===String(k||'').trim().toLowerCase());
+const fill=(id,arr)=>{const e=$('#'+id);if(e)e.innerHTML=arr.map(x=>`<option value="${esc(x)}">`).join('')};
+function ctChange(){const pk=$('#ct').value==='Pakistan';$('#pk').hidden=!pk;$('#pk2').hidden=!pk;$('#pkn').hidden=!pk;
+$('#pv').required=pk;$('#di').required=pk;$('#zp').required=!pk;$('#zp').placeholder=pk?'Postal code (optional)':'ZIP / postcode';
+const ci=$('#ci');if(pk)ci.setAttribute('list','cl');else{ci.removeAttribute('list');['pv','di','ar'].forEach(i=>$('#'+i).value='')}}
+function pkProv(){const p=$('#pv').value;fill('dl',Object.keys(PKD[p]||{}));['di','ci','ar'].forEach(i=>$('#'+i).value='');fill('cl',[]);fill('al',[])}
+function pkDist(){const Q=PKD[$('#pv').value],d=fk(Q,$('#di').value);fill('cl',d?Object.keys(Q[d]):[]);pkCity()}
+function pkCity(){const Q=PKD[$('#pv').value],d=fk(Q,$('#di').value),c=d&&fk(Q[d],$('#ci').value);fill('al',c?Q[d][c]:[])}
+const addrLine=o=>[o.ship_name,o.ship_address,o.ship_area,o.ship_city,o.ship_district,o.ship_province,o.ship_postcode,o.ship_country].filter(Boolean).map(esc).join(', ');
+
 /* ===== views ===== */
 const imgHtml=(p,big)=>`<div class="im ${big?'big':''}">${okImg(p.i)?`<img src="${esc(p.i)}" alt="${esc(p.n)}" loading="lazy" data-e="${esc(p.e)}" onerror="this.replaceWith(document.createTextNode(this.dataset.e))">`:esc(p.e)}</div>`;
 const card=p=>`<div class="card"><a href="#product-${p.id}">${imgHtml(p)}<b>${esc(p.n)}</b></a><span class="mu">${esc(p.c)}</span><strong>${f(p.p)}</strong>${p.s<=0?'<button class="btn s" disabled>Out of stock</button>':`<button class="btn s" onclick="add(${p.id})">Add to cart</button>`}${p.s>0&&p.s<=5?`<span class="mu">Only ${p.s} left</span>`:''}</div>`;
 const gridHtml=()=>{const l=shop_().filter(p=>(cat==='All'||p.c===cat)&&(p.n+p.c+p.d).toLowerCase().includes(q.toLowerCase()));return l.length?l.map(card).join(''):'<p class="mu">No products found.</p>'};
 const chips=()=>`<div class="chips">${cats().map((c,i)=>`<button class="chip ${c===cat?'on':''}" onclick="setCat(${i})">${esc(c)}</button>`).join('')}</div>`;
-function home(){return `<section class="hero"><h1>Everyday finds, shipped to the USA, UK &amp; Canada</h1><p>Quality products at fair prices, in your currency.</p><a class="btn" href="#shop">Shop now</a></section>
+function home(){return `<section class="hero"><h1>Everyday finds, shipped to the USA, UK, Canada &amp; Pakistan</h1><p>Quality products at fair prices, in your currency.</p><a class="btn" href="#shop">Shop now</a></section>
 <h2>Categories</h2>${chips()}<h2>Featured</h2><div class="grid">${shop_().slice(0,8).map(card).join('')}</div>
 <div class="trust"><div class="box">🚚 <b>Free shipping</b><br><span class="mu">On orders over $50 equivalent</span></div><div class="box">↩️ <b>Easy returns</b><br><span class="mu">14-day return window</span></div><div class="box">💬 <b>Friendly support</b><br><span class="mu">We reply within 24 hours</span></div></div>`}
 function shop(){return `<h2>Shop</h2><input type="search" placeholder="Search products…" value="${esc(q)}" oninput="setQ(this.value)" style="width:100%;margin-bottom:8px">${chips()}<div class="grid" id="grid">${gridHtml()}</div>`}
 function prod(id){const p=P.find(x=>x.id===id&&(x.a||isAdmin()));if(!p)return '<p>Product not found. <a href="#shop">Back to shop</a></p>';
-return `<a href="#shop" class="mu">← Back to shop</a><div class="det" style="margin-top:10px">${imgHtml(p,1)}<div><span class="tag">${esc(p.c)}</span><h2 style="margin-top:8px">${esc(p.n)}</h2><p>${esc(p.d)}</p><p style="font-size:26px;font-weight:800">${f(p.p)}</p><p class="mu">Ships to USA, UK and Canada. Free shipping over $50 equivalent.</p>${p.s<=0?'<button class="btn" disabled>Out of stock</button>':`<button class="btn" onclick="if(add(${p.id}))this.textContent='Added ✓'">Add to cart</button>`} <a class="btn o" href="#cart">View cart</a></div></div>`}
+return `<a href="#shop" class="mu">← Back to shop</a><div class="det" style="margin-top:10px">${imgHtml(p,1)}<div><span class="tag">${esc(p.c)}</span><h2 style="margin-top:8px">${esc(p.n)}</h2><p>${esc(p.d)}</p><p style="font-size:26px;font-weight:800">${f(p.p)}</p><p class="mu">Ships to USA, UK, Canada and Pakistan. Free shipping over $50 equivalent.</p>${p.s<=0?'<button class="btn" disabled>Out of stock</button>':`<button class="btn" onclick="if(add(${p.id}))this.textContent='Added ✓'">Add to cart</button>`} <a class="btn o" href="#cart">View cart</a></div></div>`}
 function cart(){if(P.length)C=C.filter(i=>P.some(p=>p.id===i.id&&p.a));if(!C.length)return '<h2>Your cart</h2><p class="mu">Your cart is empty.</p><a class="btn" href="#shop">Start shopping</a>';
 const s=sub();return `<h2>Your cart</h2>${C.map(i=>{const p=P.find(x=>x.id===i.id);return `<div class="box row"><div>${esc(p.e)} <b>${esc(p.n)}</b><br><span class="mu">${f(p.p)} each</span></div><div class="row"><button class="btn o s" onclick="qty(${i.id},-1)">−</button><b>${i.q}</b><button class="btn o s" onclick="qty(${i.id},1)">+</button><strong>${f(p.p*i.q)}</strong></div></div>`}).join('')}
 <div class="box"><div class="row"><span>Subtotal</span><b>${f(s)}</b></div><div class="row"><span>Shipping</span><b>${shipCost(s)?f(shipCost(s)):'Free'}</b></div><div class="row"><span>Total</span><b>${f(s+shipCost(s))}</b></div><br><a class="btn" href="#checkout">Checkout</a></div>`}
 function checkout(){if(!cart().includes('Subtotal'))return cart();if(!me)return `<h2>Checkout</h2><p>Please sign in or create an account to place your order.</p><a class="btn" href="#login">Sign in</a>`;
-const s=sub();return `<h2>Shipping details</h2><form onsubmit="place(event)"><input name="name" placeholder="Full name" required maxlength="120"><input name="addr" placeholder="Street address" required maxlength="200"><input name="city" placeholder="City" required maxlength="100"><input name="zip" placeholder="ZIP / postcode" required maxlength="20"><select name="country"><option>United States</option><option>United Kingdom</option><option>Canada</option></select><div class="box">Order total: <b>${f(s+shipCost(s))}</b><br><span class="mu">Payment is not connected yet. Your order is saved as “Pending payment”. Final prices are confirmed by our server.</span></div><div class="err" id="err"></div><button class="btn">Place order</button></form>`}
+const s=sub();return `<h2>Shipping details</h2><form onsubmit="place(event)"><input name="name" placeholder="Full name" required maxlength="120"><select name="country" id="ct" onchange="ctChange()"><option>United States</option><option>United Kingdom</option><option>Canada</option><option>Pakistan</option></select><div id="pk" class="pk" hidden><select name="prov" id="pv" onchange="pkProv()"><option value="">Province / region</option>${Object.keys(PKD).map(p=>`<option>${esc(p)}</option>`).join('')}</select><input name="dist" id="di" list="dl" placeholder="District (type to search, or enter your own)" oninput="pkDist()" autocomplete="off" maxlength="80"><datalist id="dl"></datalist></div><input name="city" id="ci" placeholder="City / town" required maxlength="100" oninput="pkCity()" autocomplete="off"><datalist id="cl"></datalist><div id="pk2" class="pk" hidden><input name="area" id="ar" list="al" placeholder="Area / locality (type to search, or enter your own)" maxlength="100" autocomplete="off"><datalist id="al"></datalist></div><input name="addr" placeholder="Street address (house no., street)" required maxlength="200"><input name="zip" id="zp" placeholder="ZIP / postcode" required maxlength="20"><p class="mu" id="pkn" hidden>For Pakistan, pick from the suggestions or type your own village or area. We confirm delivery to your location after you place the order.</p><div class="box">Order total: <b>${f(s+shipCost(s))}</b><br><span class="mu">Payment is not connected yet. Your order is saved as “Pending payment”. Final prices are confirmed by our server.</span></div><div class="err" id="err"></div><button class="btn">Place order</button></form>`}
 function authv(){const reg=mode==='reg',m=reg?'reg':'login';
 return `<h2>${reg?'Create account':'Sign in'}</h2><form onsubmit="doAuth(event,'${m}')">${reg?'<input name="name" placeholder="Your name" required autocomplete="name">':''}<input id="em" name="email" type="email" placeholder="Email" required autocomplete="email"><input name="pw" type="password" placeholder="Password (8+ characters)" required autocomplete="${reg?'new-password':'current-password'}"><div class="err" id="err"></div><button class="btn">${reg?'Create account':'Sign in'}</button></form><p id="rs" hidden><a href="#login" onclick="resend();return false" class="mu">Resend confirmation email</a></p><p><a href="#login" onclick="mode='${reg?'login':'reg'}';route()" class="mu">${reg?'Have an account? Sign in':'New here? Create an account'}</a></p>`}
-const ordHtml=(o,adm)=>`<div class="box"><div class="row"><b>GC${1000+o.id}</b><span class="tag">${esc(String(o.created_at).slice(0,10))}</span></div>${adm?`<div class="mu">${esc(emailOf(o.user_id))}</div>`:''}${(o.order_items||[]).map(i=>`<div class="mu">${i.quantity} × ${esc(i.product_name)}</div>`).join('')}<div class="row" style="margin-top:6px"><b>${fm(o.total_usd,o.currency)}</b>${adm?`<select onchange="setStatus(${o.id},this.value)">${ST.map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select>`:`<span class="tag">${esc(o.status)}</span>`}</div>${adm?`<div class="mu" style="margin-top:6px">${esc(o.ship_name)}, ${esc(o.ship_address)}, ${esc(o.ship_city)} ${esc(o.ship_postcode)}, ${esc(o.ship_country)}</div>`:''}</div>`;
+const ordHtml=(o,adm)=>`<div class="box"><div class="row"><b>GC${1000+o.id}</b><span class="tag">${esc(String(o.created_at).slice(0,10))}</span></div>${adm?`<div class="mu">${esc(emailOf(o.user_id))}</div>`:''}${(o.order_items||[]).map(i=>`<div class="mu">${i.quantity} × ${esc(i.product_name)}</div>`).join('')}<div class="row" style="margin-top:6px"><b>${fm(o.total_usd,o.currency)}</b>${adm?`<select onchange="setStatus(${o.id},this.value)">${ST.map(s=>`<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select>`:`<span class="tag">${esc(o.status)}</span>`}</div><div class="mu" style="margin-top:6px">${addrLine(o)}</div></div>`;
 function account(){if(!me)return authv();const l=O.filter(o=>o.user_id===me.id);
 return `<div class="row"><h2>Hello, ${esc((prof&&prof.full_name)||me.email)}</h2><button class="btn o s" onclick="logout()">Sign out</button></div><h2>My orders</h2>${l.length?l.map(o=>ordHtml(o,false)).join(''):'<p class="mu">No orders yet.</p>'}`}
 const ordersHtml=()=>{const k=oq.toLowerCase();const l=O.filter(o=>(ofil==='All'||o.status===ofil)&&(!k||('gc'+(1000+o.id)+' '+emailOf(o.user_id)+' '+o.ship_name).toLowerCase().includes(k)));return l.length?l.map(o=>ordHtml(o,true)).join(''):'<p class="mu">No matching orders.</p>'};
